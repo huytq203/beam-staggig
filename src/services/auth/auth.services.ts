@@ -4,9 +4,14 @@ import { axiosInstance } from '../api/axiosInstance';
 import { AuthAPIs } from './apis';
 
 export class AuthServices {
+  // flexpay-identity /api/v1/ewa-hr/auth/login chỉ nhận { username, password };
+  // gửi thêm field (callbackUrl, recaptchaToken...) sẽ bị BE trả VALIDATION_ERROR 3001.
   static async login(filter: any) {
-    const params = new URLSearchParams(filter).toString();
-    return axiosInstance.post(`${AuthAPIs.LOGIN_ACCESS_TOKEN}`, filter);
+    const { username, password } = filter ?? {};
+    return axiosInstance.post(`${AuthAPIs.LOGIN_ACCESS_TOKEN}`, {
+      username,
+      password,
+    });
   }
 
   static async verifyLoginOtp(filter: any) {
