@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { refreshAccessToken } from '../auth/token.refresh';
 import { AuthAPIEnums } from '../auth/apis';
 import { clearSession } from '../auth/session.cleanup';
+import { getTokenExpMs } from '../auth/token.helper';
 // API quản trị tài khoản (beam.ewa.core /account-manager/**, /users/**) trả 403 cho lỗi
 // phân quyền nghiệp vụ (vd. beam_admin tạo super_admin, cs xem admin) kèm message tiếng
 // Việt -> hiển thị message, KHÔNG xoá phiên / chuyển trang.
@@ -237,14 +238,44 @@ axiosInstance.interceptors.response.use(
     if (response && requestUrl.includes(AuthAPIEnums.LOGIN_ACCESS_TOKEN)) {
       return Promise.reject(error);
     }
-    // Chuông thông báo (polling 15s) là tính năng phụ: service notification dùng chung
-    // có thể chưa tin token realm `ewa-hr` -> 401. Không refresh / xoá phiên / chuyển
-    // trang vì lỗi này, chỉ reject để màn hình chính vẫn dùng được.
+    // Chuông thông báo (polling 5s) là tính năng phụ: service notification dùng chung
+    // có thể chưa tin token realm `ewa-hr` -> 401. Không xoá phiên / chuyển trang vì
+    // lỗi này. Nhưng vẫn thử refresh 1 lần: access token chỉ sống 5 phút, nếu không
+    // refresh ở đây thì khi người dùng để yên trang, chuông sẽ 401 mãi tới khi có
+    // API khác kích hoạt refresh.
     const isNotificationCall = [
       NEXT_PUBLIC_API_NOTIFICATION,
       NEXT_PUBLIC_API_NOTIFICATION_MANAGEMENT,
     ].some((base) => !!base && requestUrl.startsWith(base));
     if (statusCode == 401 && isNotificationCall) {
+      if (originalRequest && !originalRequest._retry) {
+        originalRequest._retry = true;
+        const sentAuth = String(originalRequest.headers?.Authorization ?? '');
+        const currentToken = getAccessToken();
+        const currentExpMs = getTokenExpMs(currentToken);
+        // Token đã được refresh bởi request khác -> chỉ cần gửi lại với token mới.
+        const tokenRotated =
+          !!currentToken && sentAuth !== `Bearer ${currentToken}`;
+        // Token còn hạn mà vẫn 401 -> service không tin token, refresh cũng vô ích
+        // (tránh gọi refresh mỗi 5s theo nhịp polling).
+        const tokenExpired =
+          currentExpMs === null || currentExpMs <= Date.now() + 30_000;
+        try {
+          if (!tokenRotated && !(tokenExpired && Cookies.get('REFRESH_TOKEN'))) {
+            return Promise.reject(error);
+          }
+          const newToken = tokenRotated
+            ? (currentToken as string)
+            : await refreshAccessToken();
+          originalRequest.headers = {
+            ...originalRequest.headers,
+            Authorization: `Bearer ${newToken}`,
+          };
+          return axiosInstance(originalRequest);
+        } catch (refreshError) {
+          // refresh thất bại -> chỉ reject, phiên do useIdleLogout / API khác xử lý
+        }
+      }
       return Promise.reject(error);
     }
     if (
