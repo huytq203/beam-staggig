@@ -13,7 +13,9 @@ export class UserSevice {
         )}/account-locked`,
         { accountLocked: false }
       )
-      .then((x: any) => x?.data?.data);
+      // ewa-core có thể trả data null khi thành công -> trả cả CommonResponse để
+      // nơi gọi kiểm tra `code`, tránh báo lỗi giả.
+      .then((x: any) => x?.data);
   }
 
   static getAll(filter: any) {

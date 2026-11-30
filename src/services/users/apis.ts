@@ -1,4 +1,4 @@
-import { NEXT_PUBLIC_BEAM_API } from '@constants/endpoints';
+import { NEXT_PUBLIC_API_CORE } from '@constants/endpoints';
 import { ApiHelper } from 'src/helpers/api.helper';
 
 export enum UserAPIEnums {
@@ -13,7 +13,9 @@ export enum UserAPIEnums {
   BASE_CHANGE_LOG_USER = '/activities-log',
 }
 
+// Quản trị tài khoản realm `ewa-hr` do beam.ewa.core cung cấp (/account-manager/**,
+// /users/**), KHÔNG phải flexpay-identity (BEAM_API chỉ còn login/refresh/logout).
 export const UserAPIs = ApiHelper.getListUri(
-  NEXT_PUBLIC_BEAM_API,
+  NEXT_PUBLIC_API_CORE,
   UserAPIEnums
 );

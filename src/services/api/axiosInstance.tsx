@@ -3,11 +3,22 @@ import { Modal, Notification } from '@douyinfe/semi-ui';
 import axios from 'axios';
 import Cookies from 'js-cookie';
 import { getResponseMessage } from './handlers';
-import { NEXT_PUBLIC_API_MAINTENANCE } from '@constants/endpoints';
+import {
+  NEXT_PUBLIC_API_MAINTENANCE,
+  NEXT_PUBLIC_API_NOTIFICATION,
+  NEXT_PUBLIC_API_NOTIFICATION_MANAGEMENT,
+} from '@constants/endpoints';
 import { useState } from 'react';
 import { refreshAccessToken } from '../auth/token.refresh';
 import { AuthAPIEnums } from '../auth/apis';
 import { clearSession } from '../auth/session.cleanup';
+// API quản trị tài khoản (beam.ewa.core /account-manager/**, /users/**) trả 403 cho lỗi
+// phân quyền nghiệp vụ (vd. beam_admin tạo super_admin, cs xem admin) kèm message tiếng
+// Việt -> hiển thị message, KHÔNG xoá phiên / chuyển trang.
+const ACCOUNT_ADMIN_URL_RE = /\/(account-manager|users)(\/|\?|$)/;
+const isAccountAdminRequest = (url?: string) =>
+  typeof url === 'string' && ACCOUNT_ADMIN_URL_RE.test(url);
+
 export const getAccessToken = () => {
   const access_token = Cookies.get('ACCESS_TOKEN');
   return access_token;
@@ -126,7 +137,10 @@ axiosInstance.interceptors.response.use(
     //   window.location.href = '/auth/signin'
     // }
 
-    if (statusCode == 403 || statusCode == 401) {
+    const isAccountAdmin403 =
+      statusCode == 403 && isAccountAdminRequest(response?.config?.url);
+
+    if ((statusCode == 403 && !isAccountAdmin403) || statusCode == 401) {
       clearSession();
       if (typeof window !== 'undefined') {
         window.location.href = '/auth/signin';
@@ -136,7 +150,7 @@ axiosInstance.interceptors.response.use(
     if (
       statusCode !== 200 &&
       statusCode !== 204 &&
-      statusCode !== 403 &&
+      (statusCode !== 403 || isAccountAdmin403) &&
       statusCode !== 401 &&
       statusCode !== 406
     ) {
@@ -223,6 +237,16 @@ axiosInstance.interceptors.response.use(
     if (response && requestUrl.includes(AuthAPIEnums.LOGIN_ACCESS_TOKEN)) {
       return Promise.reject(error);
     }
+    // Chuông thông báo (polling 15s) là tính năng phụ: service notification dùng chung
+    // có thể chưa tin token realm `ewa-hr` -> 401. Không refresh / xoá phiên / chuyển
+    // trang vì lỗi này, chỉ reject để màn hình chính vẫn dùng được.
+    const isNotificationCall = [
+      NEXT_PUBLIC_API_NOTIFICATION,
+      NEXT_PUBLIC_API_NOTIFICATION_MANAGEMENT,
+    ].some((base) => !!base && requestUrl.startsWith(base));
+    if (statusCode == 401 && isNotificationCall) {
+      return Promise.reject(error);
+    }
     if (
       statusCode == 401 &&
       originalRequest &&
@@ -251,7 +275,10 @@ axiosInstance.interceptors.response.use(
       }
     }
 
-    if (statusCode == 403) {
+    const isAccountAdmin403 =
+      statusCode == 403 && isAccountAdminRequest(requestUrl);
+
+    if (statusCode == 403 && !isAccountAdmin403) {
       // if (typeof window !== 'undefined') {
       window.location.href = '/';
       // }
@@ -265,7 +292,7 @@ axiosInstance.interceptors.response.use(
       } else if (
         statusCode !== 200 &&
         statusCode !== 204 &&
-        statusCode !== 403 &&
+        (statusCode !== 403 || isAccountAdmin403) &&
         statusCode !== 401 &&
         statusCode !== 406
       ) {

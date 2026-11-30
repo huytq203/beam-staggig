@@ -43,7 +43,7 @@ export const RolePermissionForm = (props: any) => {
     defaultValues: {
       companyId: userCompany?.companyId,
       beam_admin: isHasRoles('beam_admin'),
-      hr: isHasRoles('hr'),
+      hr: isHasRoles('hr_admin') || isHasRoles('hr'),
     },
   });
 
@@ -54,10 +54,12 @@ export const RolePermissionForm = (props: any) => {
     }
 
     if (getValues('hr')) {
-      roles.push('hr');
+      // Realm `ewa-hr` dùng role `hr_admin` (không còn `hr`).
+      roles.push('hr_admin');
     }
 
-    return UserSevice.assignRole(userData?.id, {
+    // ewa-core: POST /users/{username}/assign-roles (theo username, không theo id).
+    return UserSevice.assignRole(userData?.username ?? userData?.id, {
       roles: roles,
     })
       .then((response) => {

@@ -21,8 +21,8 @@ export const AccountUnlockButton = ({
   const handleUnlock = async () => {
     setIsUnlocking(true);
     try {
-      const account = await UserSevice.unlockAccount(username, accountType);
-      if (!account) {
+      const response = await UserSevice.unlockAccount(username, accountType);
+      if (!response || (response.code != null && response.code !== 200)) {
         throw new Error('Unlock account request failed');
       }
       Notification.success({
